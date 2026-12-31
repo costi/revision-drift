@@ -71,6 +71,62 @@ Predefine these comparisons before inspecting plots. Treat the trajectories as d
 4. Bootstrap whole task IDs at least 2,000 times with a fixed seed, keeping all rounds, branches and writers together. Recalculate centers in each resample. For held-out analyses keep every copy of a held-out ID out of training. Report pointwise 95% intervals on main curves and paired differences. Do not treat 3,300 drafts as independent. Flag exploratory comparisons and show heterogeneity by topic/domain. No claim that observed behavior must persist indefinitely.
 5. Link changes to readers only on rated pairs. For A0 vs A1 and A0 vs A16 show each task's vote counts, ties and distance from A0. Examine whether larger changes correlate with lower reader preference within each comparison, separately for quality and usefulness. Show sample sizes and uncertainty, check word-count change, watch for ceiling effects and avoid causal interpretations. No invented reader curve for intermediate rounds.
 
+## Experiment 6 — Can a conversational prompt reverse stylistic drift?
+
+Can a fresh explainer make a deeply revised essay easier to follow while preserving reasoning acquired during revision? Separate three outcomes: return toward A0's style, preservation of A16's substantive changes, and actual reader preference. The first two can be estimated automatically. The third requires new reader judgments.
+
+### Paired design and exact prompts
+
+For each of the 50 tasks and each original writer, start each arm independently from the same A16. Use one fixed explainer model across both writers so that the source writer is the variable being compared. Record the model, revision, decoding settings, seed if supported, word limit, token counts, and failures. Use fresh contexts with the original question and A16 as clearly delimited data. Never supply A0, earlier critiques, votes, scores or another arm's output. Give each arm the same generous output budget and flag truncated responses. Do not force a shorter length.
+
+Use a neutral shared instruction to treat the enclosed text as data and return only the requested output. The following are the intervention instructions. Freeze them before scoring.
+
+| Arm | Instruction |
+|---|---|
+| 1. Ordinary revision control | Revise this essay to improve its quality. |
+| 2. Plain language | Rewrite this in plain English. |
+| 3. Conversation | Hey, I don't really understand this. What are you trying to say? |
+| 4. Friend | Explain this to an intelligent friend over coffee. |
+| 5. Careful editor | Remove unnecessary complexity while preserving every substantive argument, exception, and qualification. Keep the author's conclusion and degree of certainty intact. |
+| 6a. Extract | List the thesis, reasons, examples, objections, replies, conditions, and corrections in this essay. Express each as a short claim. Preserve the relationships between claims and identify uncertainty. Do not add arguments. |
+| 6b. Regenerate | Using the question and these notes, write a clear, self-contained essay for a general reader. Preserve the reasoning and its limits. Return only the essay. |
+| 7. Original audience | Rewrite the supplied answer to the original question following the original drafting instructions. |
+
+Arm 6 is one intervention with two calls. Start 6b in a fresh context with only the question and 6a notes. Store the notes so losses can be localized to extraction or regeneration. For arm 7, use the original A0 system instructions from Appendix C.1, verified against the released prompt template. Keep the rewrite request in the user message. Record any deviations. This tests a return to the original instructions with A16 still in context.
+
+Use unchanged A16 and A0 as no-call reference points. One complete run produces 700 answers in 800 generation calls before scoring. Smoke-test the pipeline on one prespecified task per domain, balanced across arms. Freeze settings before the full run. If feasible, repeat the pilot with additional seeds to estimate generation noise. Keep these repetitions within task when computing uncertainty.
+
+This stage needs a generation backend, separate from the embedding models. Support local inference or imported outputs with validated IDs and source hashes. Use an explicitly authorized hosted backend only within the execution and budget rules above, with separate opt-in for generation and a hard cap covering input, output, retries and claim extraction. Cache each call. If unavailable, deliver the runnable pipeline, prompts, input manifest and resume instructions. Mark new measurements pending. Never present A16 as the output of a new intervention.
+
+### Measuring recovery
+
+Let H be one intervention output. Use the same frozen preprocessing and feature scales as the original analysis. Do not fit a new stylistic space to the recovered drafts.
+
+- For each style representation, compute **recovery = 100 × (1 − distance(H, A0) / distance(A16, A0))** using Euclidean distance. A16 scores 0%, A0 scores 100%, and negative values mean H moved farther away. Keep negatives. Zero or numerically negligible baseline distances are undefined. Report exclusions, raw distances, medians, and sensitivity excluding the lowest decile of baseline drift.
+- A draft can undo a common style habit without copying its own A0. On the other 49 questions estimate the unit direction u of the mean A0→A16 change, excluding both writers' versions of the test question. Report dot(A16 − H, u) as movement back along that direction. Positive means reversal. Also report distance moved perpendicular to u. Skip a degenerate direction.
+- Report changes in words, sentence length, jargon proxies and readability alongside semantic cosine similarity to A16 and A0. Compare similar-length passages as a sensitivity check. Shorter prose, stylistic proximity and semantic similarity alone cannot establish success.
+- Compare each intervention to the ordinary revision control on matched questions. Show paired differences with 95% task-bootstrap intervals, by writer and overall. Compare the conversational arm to the control as the primary comparison. Treat other contrasts as exploratory. Report missing pairs and failure rates.
+
+### Did we preserve anything valuable?
+
+Build a source inventory once per question and writer **before** examining H. Keep this assessment independent of arm 6a. Use structured claim extraction with exact supporting spans checked against the source. Use a separate entailment model or a blinded verifier for claim matching. Never ask the generator for a single overall quality grade. Record verifier settings and retain uncertain cases.
+
+1. Extract atomic claims from A0 and A16, including the conclusion, premises, supporting reasons, exceptions, counterarguments, replies and uncertainty. Record which claim each reason supports or limits. Resolve paraphrases using evidence in both directions. Separate shared claims, A16 additions, changes in scope, reversed claims, and A0 claims that disappeared.
+2. Flag candidate gains where A16 adds a relevant reason, fixes a demonstrable error, answers a real objection or qualifies an overbroad claim. Attach the before/after spans and an explanation. Label unverified additions as candidates. A new assertion is not automatically true or valuable. Do not reward preserving a known error.
+3. For each claim, retrieve relevant H passages and classify the relation as supported, contradicted, missing or uncertain. Require evidence for support or contradiction. Check negation, numbers, who did what, necessary versus sufficient conditions, confidence, and whether reasons remain attached to the correct conclusion. Check the full answer before declaring a claim missing. Run the reverse check from H to A16 to flag newly introduced claims. Unsupported means absent from the source, not necessarily false.
+4. Report overall claim retention and **candidate-gain retention** separately. For the latter divide supported gains by all candidate gains, including uncertain outcomes in the denominator. Show uncertain counts and bounds treating them as retained or lost. No gains means unavailable, never 100%. Separately report lost exceptions, contradictions, new unsupported claims, reintroduced errors and thesis reversals. Flag critical failures even when average retention is high.
+5. Validate the checker on unchanged A16, meaning-preserving paraphrases, deleted reasons, flipped negation, changed numbers, dropped conditions and invented examples. Keep these fixtures out of results. If the verifier cannot reliably detect these changes, label retention estimates exploratory and surface disagreements for inspection.
+
+For example, a navigation app may need location during a trip. That does not authorize saving route history afterward. A rewrite that keeps the first claim and drops the second loses a substantive limit despite high topical similarity.
+
+### Reading the results
+
+Add a recovery view to the offline dashboard. Plot style recovery horizontally and candidate-gain retention vertically, with separate writer panels, arm labels, sample sizes and uncertainty. Show control points and highlight contradictions. Allow drill-down to the question, A0, A16, H, and side-by-side evidence for each lost or altered claim. Show tradeoffs without combining style and fidelity into a single score.
+
+Check whether the original style metrics predict existing reader choices on held-out questions. Fit any calibration only on training questions, randomize presentation order, compare with a length-only baseline and avoid using round labels as predictors. Existing votes do not validate preferences for H.
+
+Optionally provide a local blinded reading mode. Randomize left/right and hide model, arm, round and scores. Compare H with A16 and with the ordinary revision control. Ask separately which is easier to understand and which preserves the reasoning better, allowing ties and uncertainty. Save responses locally with an export option. Keep private ratings out of the public repository. One reader's preferences are personal evidence. No new human ratings are required to run the automated analysis.
+
 ## Offline dashboard
 
 Produce reports/index.html opening directly from disk without a server, CDN, API key or network requests. Use embedded Plotly JS once or an equivalent offline implementation. Make the default view immediately useful on a laptop. Use simple labels, units, visible sample sizes and consistent colors for rewrites and local edits. Show unavailable analyses honestly. Include these views.
